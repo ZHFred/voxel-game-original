@@ -1,0 +1,28 @@
+{
+  "name": "voxel-engine-original",
+  "productName": "体素引擎原始版",
+  "description": "原始体素花园与无限地形桌面版",
+  "version": "1.0.0",
+  "private": true,
+  "author": "Voxel World",
+  "main": "main.cjs",
+  "scripts": {
+    "build": "npm --prefix .. run build && electron-builder --win portable --x64 --publish never && node -e \"require('node:fs').copyFileSync('../release/启动原始体素引擎.exe','../启动原始体素引擎.exe')\""
+  },
+  "devDependencies": {
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "local.voxel.original",
+    "electronVersion": "45.3.3",
+    "directories": { "output": "../release", "buildResources": "." },
+    "files": [
+      "main.cjs", "icon.ico", "package.json",
+      { "from": "../dist", "to": "dist", "filter": ["**/*"] }
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "win": { "target": ["portable"], "icon": "icon.ico", "signAndEditExecutable": false },
+    "portable": { "artifactName": "启动原始体素引擎.exe", "requestExecutionLevel": "user" }
+  }
+}

@@ -1,0 +1,107 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0d10;
+  font-family: 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', system-ui, sans-serif;
+}
+
+#view {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  outline: none;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: #eef2f5;
+  font-size: 13px;
+  line-height: 1.55;
+  user-select: none;
+}
+
+.p1-panel {
+  position: absolute;
+  margin: 0;
+  padding: 10px 14px;
+  background: rgba(10, 13, 17, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
+
+.p1-stats {
+  left: 12px;
+  top: 12px;
+  font-family: Consolas, 'Cascadia Mono', 'Microsoft YaHei UI', monospace;
+  font-size: 12px;
+}
+
+.p1-help {
+  right: 12px;
+  top: 12px;
+}
+
+.p1-help b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+
+.p1-help td {
+  padding: 0 14px 0 0;
+  vertical-align: top;
+}
+
+.p1-help td:first-child {
+  color: #ffd27a;
+  white-space: nowrap;
+}
+
+.p1-message {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+  padding: 14px 22px;
+}
+
+.p1-cross {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+
+.p1-brush {
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+}
+
+.p1-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  vertical-align: -1px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 2px;
+}
+
+.p1-hidden {
+  display: none;
+}

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Empty inline icon: no favicon request, so the scripts see neither a 404 nor an aborted request. -->
+    <link rel="icon" href="data:," />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>界面预览</title>
+    <style>
+      /* Landscape-like backdrop (sky, sun glow, haze, lake) so the glass panels have something colourful to blur.
+         preview.ts paints blocky hills on top of it for high-frequency detail. */
+      #view {
+        background:
+          radial-gradient(circle at 71% 31%, rgba(255, 244, 200, 1) 0, rgba(255, 221, 140, 0.75) 3%, rgba(255, 190, 110, 0) 20%),
+          radial-gradient(ellipse 60% 22% at 30% 58%, rgba(255, 214, 170, 0.55), rgba(255, 214, 170, 0) 70%),
+          linear-gradient(
+            180deg,
+            #1f4f9c 0%,
+            #3f7fd0 22%,
+            #86b6e6 42%,
+            #cfdcea 54%,
+            #f1cf9d 61%,
+            #e7a56a 66%,
+            #2c6f8e 66.2%,
+            #1f5a7d 78%,
+            #12384f 100%
+          );
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="ui"></div>
+    <script type="module" src="./preview.ts"></script>
+  </body>
+</html>

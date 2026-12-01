@@ -1,0 +1,135 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>probe</title></head>
+  <body style="margin:0;background:#000">
+    <canvas id="c" width="256" height="256"></canvas>
+    <script>
+      const out = {};
+      const canvas = document.getElementById('c');
+      const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      out.renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      out.vendor = dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+      out.version = gl.getParameter(gl.VERSION);
+      out.glsl = gl.getParameter(gl.SHADING_LANGUAGE_VERSION);
+      out.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+      out.max3D = gl.getParameter(gl.MAX_3D_TEXTURE_SIZE);
+      out.maxArrayLayers = gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS);
+      out.maxDrawBuffers = gl.getParameter(gl.MAX_DRAW_BUFFERS);
+      out.maxColorAttachments = gl.getParameter(gl.MAX_COLOR_ATTACHMENTS);
+      out.maxTexUnits = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS);
+      out.maxVertexTexUnits = gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS);
+      out.maxRenderbuffer = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
+      out.maxViewport = Array.from(gl.getParameter(gl.MAX_VIEWPORT_DIMS));
+      out.maxUniformVectorsF = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS);
+      out.extensions = gl.getSupportedExtensions();
+      out.hardwareConcurrency = navigator.hardwareConcurrency;
+      out.deviceMemory = navigator.deviceMemory;
+      out.dpr = devicePixelRatio;
+      out.ua = navigator.userAgent;
+      out.crossOriginIsolated = self.crossOriginIsolated;
+
+      // ---- multi-draw + gl_VertexID + RGBA32UI texelFetch ----
+      const md = gl.getExtension('WEBGL_multi_draw');
+      out.multiDraw = !!md;
+      const vs = `#version 300 es
+      precision highp float; precision highp int; precision highp usampler2D;
+      uniform usampler2D uQuads;
+      flat out vec3 vColor;
+      void main() {
+        int quad = gl_VertexID / 6;
+        int corner = gl_VertexID - quad * 6;
+        uvec4 q = texelFetch(uQuads, ivec2(quad & 255, quad >> 8), 0);
+        vec2 c = vec2(0.0);
+        if (corner == 1 || corner == 2 || corner == 4) c.x = 1.0;
+        if (corner == 2 || corner == 4 || corner == 5) c.y = 1.0;
+        // q.x = cell x (0..3), q.y = cell y (0..3), q.z = color bits
+        vec2 p = (vec2(float(int(q.x)), float(int(q.y))) + c) / 4.0 * 2.0 - 1.0;
+        vColor = vec3(float(q.z & 255u), float((q.z >> 8u) & 255u), float((q.z >> 16u) & 255u)) / 255.0;
+        gl_Position = vec4(p, 0.0, 1.0);
+      }`;
+      const fs = `#version 300 es
+      precision highp float;
+      flat in vec3 vColor; out vec4 o;
+      void main() { o = vec4(vColor, 1.0); }`;
+      function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+      const prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(prog);
+      out.linkLog = gl.getProgramInfoLog(prog);
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, 256, 256);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      // 16 quads at texel index 0..15 in row 0, and 16 more at row 37 (index 37*256 .. +15) with different colors
+      const data = new Uint32Array(16 * 4), data2 = new Uint32Array(16 * 4);
+      for (let i = 0; i < 16; i++) {
+        data[i * 4] = i & 3; data[i * 4 + 1] = i >> 2; data[i * 4 + 2] = 0x0000ff; // red (r=255)
+        data2[i * 4] = i & 3; data2[i * 4 + 1] = i >> 2; data2[i * 4 + 2] = 0x00ff00 | (i * 16) << 16; // green + blue ramp
+      }
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 16, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, data);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 37, 16, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, data2);
+      gl.useProgram(prog);
+      gl.uniform1i(gl.getUniformLocation(prog, 'uQuads'), 0);
+      const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+      gl.viewport(0, 0, 256, 256);
+      gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+      // draw: quads 0..3 from row 0 (red), quads 5..6 from row 0 (red), quads 8..15 from row 37 (green)
+      const firsts = new Int32Array([0, 5 * 6, (37 * 256 + 8) * 6]);
+      const counts = new Int32Array([4 * 6, 2 * 6, 8 * 6]);
+      if (md) md.multiDrawArraysWEBGL(gl.TRIANGLES, firsts, 0, counts, 0, 3);
+      const px = new Uint8Array(4);
+      const cell = (i) => { gl.readPixels((i & 3) * 64 + 32, (i >> 2) * 64 + 32, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return Array.from(px.slice(0, 3)); };
+      out.multiDrawCells = Array.from({ length: 16 }, (_, i) => cell(i).join(','));
+      out.glError = gl.getError();
+
+      // ---- float targets ----
+      out.colorBufferFloat = !!gl.getExtension('EXT_color_buffer_float');
+      out.colorBufferHalfFloat = !!gl.getExtension('EXT_color_buffer_half_float');
+      out.floatLinear = !!gl.getExtension('OES_texture_float_linear');
+      const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+      out.maxAniso = aniso ? gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 0;
+      out.timerQuery = !!gl.getExtension('EXT_disjoint_timer_query_webgl2');
+      out.clipControl = !!gl.getExtension('EXT_clip_control');
+      out.depthClamp = !!gl.getExtension('EXT_depth_clamp');
+      out.parallelCompile = !!gl.getExtension('KHR_parallel_shader_compile');
+      out.provokingVertex = !!gl.getExtension('WEBGL_provoking_vertex');
+      out.drawBuffersIndexed = !!gl.getExtension('OES_draw_buffers_indexed');
+      function fboOk(internal, format, type, w, h) {
+        const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texImage2D(gl.TEXTURE_2D, 0, internal, w || 4, h || 4, 0, format, type, null);
+        const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+        const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteTexture(t);
+        return ok;
+      }
+      out.fbo = {
+        RGBA16F: fboOk(gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT), RGBA32F: fboOk(gl.RGBA32F, gl.RGBA, gl.FLOAT), R32F: fboOk(gl.R32F, gl.RED, gl.FLOAT),
+        RG16F: fboOk(gl.RG16F, gl.RG, gl.HALF_FLOAT), R11G11B10F: fboOk(gl.R11F_G11F_B10F, gl.RGB, gl.UNSIGNED_INT_10F_11F_11F_REV), R8: fboOk(gl.R8, gl.RED, gl.UNSIGNED_BYTE),
+        RGB10A2: fboOk(gl.RGB10_A2, gl.RGBA, gl.UNSIGNED_INT_2_10_10_10_REV), SRGB8A8: fboOk(gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE), R16F: fboOk(gl.R16F, gl.RED, gl.HALF_FLOAT),
+      };
+      // depth-only fbo 8192
+      {
+        const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 8192, 8192);
+        const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0);
+        gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+        out.depthOnly8192 = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteTexture(t);
+      }
+      out.glError2 = gl.getError();
+
+      // ---- rAF rate ----
+      let frames = 0; const t0 = performance.now(); const deltas = []; let last = t0;
+      function tick(t) {
+        frames++; const n = performance.now(); deltas.push(n - last); last = n;
+        gl.clearColor(Math.random(), 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+        if (n - t0 < 2000) requestAnimationFrame(tick);
+        else { out.rafHz = frames / ((n - t0) / 1000); deltas.sort((a, b) => a - b); out.rafMedianMs = deltas[deltas.length >> 1]; window.__probe = out; }
+      }
+      requestAnimationFrame(tick);
+    </script>
+  </body>
+</html>
